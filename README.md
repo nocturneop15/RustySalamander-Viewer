@@ -30,6 +30,26 @@ cargo test          # build and run the tests
 
 Releases are tagged `viewer-v<version>`, with the zip `viewer-<version>-api<interface>.zip` attached; the changes are in [CHANGELOG.md](CHANGELOG.md).
 
+## Release
+
+Only the project's owner can release, because it takes RustySalamander's signing key: from 0.9.25-beta the program installs and updates an official plugin only from a zip signed with that key. Each release, step by step:
+
+1. Raise `version` in `Cargo.toml` and describe the changes at the top of [CHANGELOG.md](CHANGELOG.md), under that version.
+2. `. .\env.ps1`, `cargo test`, then `.\package.ps1`: the zip `target\release\dist\viewer-<version>-api<interface>.zip` (the plugin folder the program installs).
+3. **Sign it: `.\sign.ps1`** (in this folder). minisign asks for the signing key's password (the key: `%USERPROFILE%\.minisign\rustysalamander.key`; minisign: `winget install jedisct1.minisign`). It writes `<zip>.minisig` next to the zip and checks it with the public key. A release without this file can't be installed.
+4. Commit and push, then publish the release with the zip **and its `.minisig`**:
+   ```powershell
+   gh release create viewer-v<version> target\release\dist\viewer-<version>-api<interface>.zip target\release\dist\viewer-<version>-api<interface>.zip.minisig --prerelease --title "<name> <version>" --notes-file notes.md
+   ```
+   The notes say what changed and end with the line `<!-- rustysalamander-program: <PROGRAM_MIN> .. <PROGRAM_MAX> -->`, the two constants of the plugin in `src\lib.rs` (either side left empty when the constant is empty): the program versions it works with, so an older program isn't offered it.
+
+**The list of official plugins.** RustySalamander's repository holds [`plugins/official.toml`](https://github.com/nocturneop15/RustySalamander/blob/main/plugins/official.toml), the signed list of official plugins the program offers in Settings → Plugins. An ordinary release **doesn't change it**: the program finds the newest release by its tag. It has to change, in RustySalamander's repository, when:
+
+- the plugin's name or description changes: in [rustysalamander-plugin.toml](rustysalamander-plugin.toml) and in its entry in `official.toml` alike;
+- it moves to another repository, or its tags or changelog path change: there, in `UPDATES` in `src\lib.rs` and in [rustysalamander-plugin.toml](rustysalamander-plugin.toml) alike.
+
+Then, in RustySalamander's repository: edit the plugin's entry in `plugins/official.toml`; **sign the list: `tools\sign.ps1 -Official`** (the password again; it raises the list's serial and sets its date six months ahead); `cargo test -p sal-app official` (it checks the list's signature and that it matches the plugins); commit `plugins/official.toml` with `plugins/official.toml.minisig` and push to `main`, where the program reads it. The list can never go back to a lower serial.
+
 ## License
 
 GNU General Public License, version 2 or (at your option) any later version. See [LICENSE](LICENSE).
