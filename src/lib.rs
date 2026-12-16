@@ -30,7 +30,7 @@ export_plugin!(Viewer);
 impl Plugin for Viewer {
     const ID: &'static str = "viewer";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
-    const UPDATES: Updates = Updates { repo: "nocturneop15/RustySalamander", tag: "viewer-v", changelog: "plugins/viewer/CHANGELOG.md" };
+    const UPDATES: Updates = Updates { repo: "nocturneop15/RustySalamander-Viewer", tag: "viewer-v", changelog: "CHANGELOG.md" };
     const NAME: &'static str = n_("Viewer");
     const DESCRIPTION: &'static str = n_("Shows files as text, in the encoding it detects or one you choose, or as hex (F3).");
 
