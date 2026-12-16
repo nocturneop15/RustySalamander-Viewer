@@ -15,8 +15,13 @@ use syntect::highlighting::{FontStyle, HighlightState, Theme};
 use syntect::parsing::{ParseState, SyntaxSet};
 use two_face::theme::{EmbeddedLazyThemeSet, EmbeddedThemeName};
 
-/// Larger files are shown without colors.
+/// Larger text isn't colored when it is opened (it would take long). Text
+/// that grows past it, followed live, keeps being colored: only the lines
+/// added are.
+#[cfg(not(test))]
 pub const MAX_BYTES: usize = 8 << 20;
+#[cfg(test)]
+pub const MAX_BYTES: usize = 16 << 10;
 /// Longer lines (minified files) are left without colors: highlighting them
 /// would take long, and they read no better.
 const MAX_LINE: usize = 20_000;

@@ -523,7 +523,7 @@ source = "git+https://github.com/nocturneop15/RustySalamander?tag=v0.9.23-beta#0
 
 [[package]]
 name = "sal-plugin-viewer"
-version = "0.7.6-alpha"
+version = "0.7.7-alpha"
 dependencies = [
  "regex",
  "sal-core",

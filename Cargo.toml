@@ -2,7 +2,7 @@
 name = "sal-plugin-viewer"
 description = "RustySalamander plugin: the text and hex viewer (F3)"
 # the plugin's own version, apart from the program's
-version = "0.7.6-alpha"
+version = "0.7.7-alpha"
 edition = "2021"
 rust-version = "1.89"
 license = "GPL-2.0-or-later"

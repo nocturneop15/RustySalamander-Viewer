@@ -2,6 +2,10 @@
 
 The plugin's own versions, apart from the program's. Releases are tagged `viewer-v<version>` in this repository, RustySalamander-Viewer (before 0.7.6-alpha, in the RustySalamander repository).
 
+## 0.7.7-alpha (unreleased)
+
+- **A log followed live stays colored** ([#1](https://github.com/nocturneop15/RustySalamander-Viewer/issues/1)): its colors stopped once the text passed 8 MB (about 48 000 lines of a usual log), and all of it turned plain. Now only the lines added are colored however long it grows, also when the oldest lines go to keep the text within 32 MB. A file that large when opened is still shown plain, as is a long-followed one when the theme, syntax or encoding changes (that colors all of it anew).
+
 ## 0.7.6-alpha (2026-12-16)
 
 - **Released from its own repository:** the plugin now lives in [RustySalamander-Viewer](https://github.com/nocturneop15/RustySalamander-Viewer), and its updates come from there; this release is the bridge that moves an installed copy over. Nothing else changed.

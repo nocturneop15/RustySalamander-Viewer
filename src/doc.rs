@@ -14,7 +14,10 @@ use sal_core::encoding::{self, display_path, TextEncoding};
 use sal_plugin_api::tr;
 
 /// Files larger than this are shown truncated.
+#[cfg(not(test))]
 pub const MAX_BYTES: u64 = 32 << 20;
+#[cfg(test)]
+pub const MAX_BYTES: u64 = 64 << 10;
 /// Word wrap lays out all text at once, so it's limited to smaller files.
 pub const MAX_WRAP_BYTES: usize = 2 << 20;
 /// How much of the end of what was read is read again when the file grew,
@@ -96,7 +99,7 @@ struct Job {
 pub enum Colors {
     /// Plain text, or hex.
     Off,
-    /// Too large to color ([`highlight::MAX_BYTES`]).
+    /// Too large to color from the start ([`highlight::MAX_BYTES`]).
     TooLarge,
     /// Being made; plain until then.
     Working,
@@ -265,12 +268,18 @@ impl Doc {
     fn append(&mut self, new: &[u8]) {
         let old = self.bytes.len();
         self.bytes.extend_from_slice(new);
-        if self.bytes.len() as u64 > MAX_BYTES {
+        if self.utf16() && self.bytes.len() as u64 > MAX_BYTES {
             return self.drop_front();
         }
         // UTF-16 line breaks aren't single bytes: all the text again
         let cut = if self.utf16() { None } else { self.bytes[..old].iter().rposition(|&b| b == b'\n').map(|p| p + 1) };
-        let Some(cut) = cut else { return self.decode() };
+        let Some(cut) = cut else {
+            self.decode();
+            if self.bytes.len() as u64 > MAX_BYTES {
+                self.drop_front();
+            }
+            return;
+        };
         let kept = self.complete;
         std::sync::Arc::make_mut(&mut self.lines).truncate(kept);
         let text = encoding::decode(&self.bytes[cut..], self.encoding);
@@ -284,21 +293,41 @@ impl Doc {
             j.keep = j.keep.min(kept);
         }
         self.version += 1;
+        if self.bytes.len() as u64 > MAX_BYTES {
+            self.drop_front();
+        }
     }
 
-    /// Too much text: the oldest quarter goes, from a line's start.
+    /// Too much text: the oldest quarter goes, from a line's start. The
+    /// lines left keep their colors, and coloring carries on after them (a
+    /// log followed for long stays colored).
     fn drop_front(&mut self) {
         let mut cut = self.bytes.len() - MAX_BYTES as usize * 3 / 4;
         cut += cut % 2;
-        if !self.utf16() {
-            if let Some(p) = self.bytes[cut..].iter().position(|&b| b == b'\n') {
-                cut += p + 1;
-            }
-        }
+        let whole_lines = !self.utf16() && self.bytes[cut..].iter().position(|&b| b == b'\n').map(|p| cut += p + 1).is_some();
+        // the lines before the cut, which go (a BOM there goes with them)
+        let gone = self.bytes[..cut].iter().filter(|&&b| b == b'\n').count();
         self.bytes.drain(..cut);
         self.start += cut as u64;
         self.bom = 0;
-        self.decode();
+        if !whole_lines || gone > self.complete {
+            return self.decode();
+        }
+        std::sync::Arc::make_mut(&mut self.lines).drain(..gone);
+        self.complete -= gone;
+        self.version += 1;
+        // what is colored moves up with the lines; coloring that runs is made again from there
+        self.cancel();
+        if let Some(s) = self.spans.as_mut().filter(|s| s.epoch == self.epoch) {
+            match &mut s.resume {
+                Some((n, _)) if *n >= gone => {
+                    *n -= gone;
+                    s.rows.drain(..gone.min(s.rows.len()));
+                }
+                // not colored as far as the cut yet: the lines left anew
+                _ => self.epoch += 1,
+            }
+        }
     }
 
     /// The colors of line `row`, once they are made.
@@ -323,10 +352,6 @@ impl Doc {
             self.cancel();
             return Colors::Off;
         };
-        if self.bytes.len() > highlight::MAX_BYTES {
-            self.cancel();
-            return Colors::TooLarge;
-        }
         if self.job.as_ref().is_some_and(|j| j.dark != dark || j.epoch != self.epoch) {
             self.cancel();
         }
@@ -343,6 +368,9 @@ impl Doc {
             Some(Spans { resume: None, .. }) => return Colors::Off,
             Some(s) if s.rows.len() >= self.lines.len() => return Colors::Ready,
             Some(Spans { resume: Some((n, st)), .. }) => (*n, Some(st.clone())),
+            // from the start: not when it is too large to color at once (text
+            // that grew past that, followed live, carries on above)
+            None if self.bytes.len() > highlight::MAX_BYTES => return Colors::TooLarge,
             None => (0, None),
         };
         let resume = self.complete.max(from);
@@ -610,5 +638,45 @@ mod tests {
         for i in 0..d.lines.len() {
             assert_eq!(d.line_spans(i), whole.line_spans(i), "line {i}: {}", d.lines[i]);
         }
+    }
+
+    /// A log followed live stays colored however long it grows: past the
+    /// size that is too large to color when opened, and when its oldest
+    /// lines go to keep the text within [`MAX_BYTES`] (issue #1: colors
+    /// stopped after about 48 000 lines). A file that large when opened
+    /// isn't colored.
+    #[test]
+    fn a_followed_log_stays_colored() {
+        let t = tempfile::tempdir().unwrap();
+        let py = t.path().join("live.py");
+        let line = |i: usize| format!("x{i} = \"value\"  # line {i:06}\n");
+        let block = |from: usize, n: usize| (from..from + n).map(line).collect::<String>();
+        std::fs::write(&py, block(0, 10)).unwrap();
+        let mut d = Doc::open(&py);
+        assert_eq!(wait(&mut d, true), Colors::Ready);
+        let first = d.line_spans(0).unwrap().to_vec();
+        assert!(first.len() > 2, "{first:?}");
+        let mut written = 10;
+        // past the size too large to color at once, then past MAX_BYTES twice
+        while d.start() == 0 || d.file_len < MAX_BYTES * 2 {
+            add(&py, &block(written, 200));
+            written += 200;
+            assert!(d.poll());
+            assert_eq!(wait(&mut d, true), Colors::Ready, "{} bytes", d.file_len);
+        }
+        assert!(d.len() > highlight::MAX_BYTES && d.len() as u64 <= MAX_BYTES);
+        assert_eq!(d.lines.last().unwrap(), line(written - 1).trim_end());
+        assert_eq!(d.lines[0], line(written - d.lines.len()).trim_end(), "the oldest lines went, from a line's start");
+        for i in 0..d.lines.len() {
+            let spans = d.line_spans(i).unwrap_or_else(|| panic!("line {i} has no colors: {}", d.lines[i]));
+            assert_eq!(spans.len(), first.len(), "line {i}: {}", d.lines[i]);
+        }
+        // the other theme colors it all anew: too large for that
+        assert_eq!(wait(&mut d, false), Colors::TooLarge);
+
+        // opened that large: not colored
+        let mut opened = Doc::open(&py);
+        assert_eq!(opened.colors(true, || {}), Colors::TooLarge);
+        assert!(opened.line_spans(0).is_none());
     }
 }
