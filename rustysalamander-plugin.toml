@@ -1,0 +1,7 @@
+# How RustySalamander lists this plugin when the repository is added in
+# Settings → Plugins → Add repository… (see RustySalamander's docs/PLUGINS.md)
+id = "viewer"
+tag = "viewer-v"
+changelog = "CHANGELOG.md"
+name = { en = "Viewer", cs = "Prohlížeč" }
+description = { en = "Shows files as text, in the encoding it detects or one you choose, or as hex (F3).", cs = "Zobrazuje soubory jako text v rozpoznaném nebo zvoleném kódování, nebo šestnáctkově (F3)." }

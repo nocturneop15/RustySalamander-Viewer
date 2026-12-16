@@ -3,24 +3,37 @@ name = "sal-plugin-viewer"
 description = "RustySalamander plugin: the text and hex viewer (F3)"
 # the plugin's own version, apart from the program's
 version = "0.7.5-alpha"
-edition.workspace = true
-rust-version.workspace = true
-license.workspace = true
-authors.workspace = true
+edition = "2021"
+rust-version = "1.89"
+license = "GPL-2.0-or-later"
+authors = ["RustySalamander contributors", "Open Salamander Authors (original C++ code)"]
 publish = false
 
-# Installed by the program's build as plugins\viewer\viewer.spl.
+# A DLL the program loads from plugins\viewer\viewer.spl (package.ps1 makes the folder).
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-sal-plugin-api = { path = "../../crates/sal-plugin-api" }
-sal-core = { path = "../../crates/sal-core" }
-sal-ui = { path = "../../crates/sal-ui" }
-sal-window = { path = "../../crates/sal-window" }
+sal-plugin-api = { git = "https://github.com/nocturneop15/RustySalamander", tag = "v0.9.23-beta" }
+sal-core = { git = "https://github.com/nocturneop15/RustySalamander", tag = "v0.9.23-beta" }
+sal-ui = { git = "https://github.com/nocturneop15/RustySalamander", tag = "v0.9.23-beta" }
+sal-window = { git = "https://github.com/nocturneop15/RustySalamander", tag = "v0.9.23-beta" }
 syntect = { version = "5", default-features = false, features = ["parsing", "regex-onig", "dump-load"] }
 regex = "1"
 two-face = { version = "0.4", default-features = false, features = ["syntect-onig"] }
 
 [dev-dependencies]
 tempfile = "3"
+
+# a repository of its own, not part of a workspace
+[workspace]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = "symbols"
+
+# the program's egui text drawing (epaint 0.29.1 with the coverage gamma
+# the program sets), which sal-ui needs
+[patch.crates-io]
+epaint = { git = "https://github.com/nocturneop15/RustySalamander", tag = "v0.9.23-beta" }
